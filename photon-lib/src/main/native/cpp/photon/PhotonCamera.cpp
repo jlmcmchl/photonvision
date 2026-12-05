@@ -200,8 +200,8 @@ std::vector<PhotonPipelineResult> PhotonCamera::GetAllUnreadResults() {
 
     // TODO: NT4 timestamps are still not to be trusted. But it's the best we
     // can do until we can make time sync more reliable.
-    result.SetReceiveTimestamp(wpi::units::nanosecond_t(value.time) -
-                               result.GetLatency());
+    // This is the receive time; GetTimestamp() subtracts the latency.
+    result.SetReceiveTimestamp(wpi::units::nanosecond_t(value.time));
 
     ret.push_back(result);
   }
