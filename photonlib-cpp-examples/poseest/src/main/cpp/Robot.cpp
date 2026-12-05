@@ -84,8 +84,10 @@ void Robot::TestExit() {}
 
 void Robot::SimulationPeriodic() {
   launcher.simulationPeriodic();
-  drivetrain.SimulationPeriodic();
+  // Vision first: frames are stamped with the current time, so they must see the
+  // pose for now, not the one after this drivetrain step
   vision.SimPeriodic(drivetrain.GetSimPose());
+  drivetrain.SimulationPeriodic();
 
   wpi::Field2d& debugField = vision.GetSimDebugField();
   debugField.GetObject("EstimatedRobot")->SetPose(drivetrain.GetPose());

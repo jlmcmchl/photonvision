@@ -141,11 +141,12 @@ public class Robot extends TimedRobot {
 
     @Override
     public void simulationPeriodic() {
+        // Update camera simulation first: frames are stamped with the current time, so they
+        // must see the pose for now, not the one after this drivetrain step
+        visionSim.simulationPeriodic(drivetrain.getSimPose());
+
         // Update drivetrain simulation
         drivetrain.simulationPeriodic();
-
-        // Update camera simulation
-        visionSim.simulationPeriodic(drivetrain.getSimPose());
 
         var debugField = visionSim.getSimDebugField();
         debugField.getObject("EstimatedRobot").setPose(drivetrain.getPose());
