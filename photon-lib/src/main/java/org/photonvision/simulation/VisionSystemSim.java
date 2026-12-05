@@ -439,7 +439,8 @@ public class VisionSystemSim {
             cameraPoses2d.add(lateCameraPose.toPose2d());
 
             // process a PhotonPipelineResult with visible targets
-            var camResult = camSim.process(latencyMillis, lateCameraPose, allTargets);
+            // stamp the frame with the same times its camera pose was rendered from
+            var camResult = camSim.process(latencyMillis, lateCameraPose, allTargets, timestampNT);
             // publish this info to NT at estimated timestamp of receive
             camSim.submitProcessedFrame(camResult, timestampNT);
             // display debug results
