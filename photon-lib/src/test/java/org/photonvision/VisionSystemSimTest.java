@@ -33,6 +33,7 @@ import static org.photonvision.UnitTestUtils.waitForSequenceNumber;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.DoubleUnaryOperator;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -62,6 +63,8 @@ import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.geometry.Translation3d;
 import org.wpilib.math.util.Units;
 import org.wpilib.networktables.NetworkTableInstance;
+import org.wpilib.simulation.SimHooks;
+import org.wpilib.system.Timer;
 import org.wpilib.telemetry.TelemetryRegistry;
 import org.wpilib.util.runtime.RuntimeLoader;
 import org.wpilib.vision.camera.OpenCvLoader;
@@ -112,6 +115,52 @@ class VisionSystemSimTest {
                         sysUnderTest.update(new Pose2d());
                     }
                 });
+    }
+
+    @Test
+    public void testResultTimestampMatchesRenderedPose() {
+        // The robot turns back and forth in front of a tag. Each result's camera-to-target
+        // transform must match the robot's heading at the result's timestamp. Frames are
+        // scheduled on their own clock (15 FPS), which doesn't line up with the 20 ms loop, so
+        // the time a frame is due and the time update() processes it differ by up to one loop.
+        SimHooks.pauseTiming();
+        try {
+            final var tagPose =
+                    new Pose3d(new Translation3d(3, 0, 0), new Rotation3d(0, 0, Math.PI));
+            var visionSysSim = new VisionSystemSim("Test");
+            var camera = new PhotonCamera(inst, "camera");
+            var cameraSim = new PhotonCameraSim(camera);
+            cameraSim.prop.setFPS(15);
+            cameraSim.prop.setAvgLatencyMs(30);
+            visionSysSim.addCamera(cameraSim, new Transform3d());
+            visionSysSim.addVisionTargets(
+                    new VisionTargetSim(tagPose, TargetModel.kAprilTag36h11, 0));
+
+            // heading(t) = 0.3 sin(2t): up to 0.6 rad/s, 12 mrad per 20 ms
+            final double t0 = Timer.getMonotonicTimestamp();
+            final DoubleUnaryOperator heading = (t) -> 0.3 * Math.sin(2 * (t - t0));
+
+            int checked = 0;
+            for (int loopIdx = 0; loopIdx < 150; loopIdx++) {
+                double now = Timer.getMonotonicTimestamp();
+                visionSysSim.update(new Pose2d(0, 0, new Rotation2d(heading.applyAsDouble(now))));
+                for (var result : camera.getAllUnreadResults()) {
+                    // frames captured before the first pose sample can only see that sample
+                    if (!result.hasTargets() || result.getTimestampSeconds() < t0) continue;
+                    // the robot sits at the origin and the tag is straight ahead on +x, so the
+                    // heading is minus the tag's bearing from the camera
+                    var camToTag = result.getBestTarget().getBestCameraToTarget().getTranslation();
+                    double measured = -Math.atan2(camToTag.getY(), camToTag.getX());
+                    double expected = heading.applyAsDouble(result.getTimestampSeconds());
+                    assertEquals(expected, measured, 1e-3);
+                    checked++;
+                }
+                SimHooks.stepTiming(0.02);
+            }
+            assertTrue(checked > 20, "only " + checked + " results checked");
+        } finally {
+            SimHooks.resumeTiming();
+        }
     }
 
     @Test

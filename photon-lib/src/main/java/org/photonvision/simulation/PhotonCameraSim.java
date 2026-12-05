@@ -418,8 +418,37 @@ public class PhotonCameraSim implements AutoCloseable {
         videoSimProcEnabled = enabled;
     }
 
+    /**
+     * Simulate one frame seen from the given camera pose, published now. Its capture timestamp is
+     * the current time minus the latency.
+     *
+     * @param latencyMillis Processing latency of this frame in milliseconds
+     * @param cameraPose Pose of the camera when the frame was captured
+     * @param targets Vision targets on the field
+     * @return The simulated pipeline result
+     */
     public PhotonPipelineResult process(
             double latencyMillis, Pose3d cameraPose, List<VisionTargetSim> targets) {
+        return process(latencyMillis, cameraPose, targets, RobotController.getMonotonicTime());
+    }
+
+    /**
+     * Simulate one frame seen from the given camera pose. Its capture timestamp is the publish
+     * timestamp minus the latency, so pass the time the camera pose was sampled for plus the
+     * latency.
+     *
+     * @param latencyMillis Processing latency of this frame in milliseconds
+     * @param cameraPose Pose of the camera when the frame was captured
+     * @param targets Vision targets on the field
+     * @param publishTimestampNanos When the frame is published, in nanoseconds on the {@link
+     *     RobotController#getMonotonicTime()} clock
+     * @return The simulated pipeline result
+     */
+    public PhotonPipelineResult process(
+            double latencyMillis,
+            Pose3d cameraPose,
+            List<VisionTargetSim> targets,
+            long publishTimestampNanos) {
         // sort targets by distance to camera
         targets = new ArrayList<>(targets);
         targets.sort(
@@ -664,12 +693,11 @@ public class PhotonCameraSim implements AutoCloseable {
 
         // put this simulated data to NT
         // metadata timestamps are in nanoseconds per the packet format's convention
-        long nowNanos = RobotController.getMonotonicTime();
         var ret =
                 new PhotonPipelineResult(
                         heartbeatCounter,
-                        nowNanos - (long) (latencyMillis * 1e6),
-                        nowNanos,
+                        publishTimestampNanos - (long) (latencyMillis * 1e6),
+                        publishTimestampNanos,
                         // Pretend like we heard a pong recently
                         1_000_000L + (long) ((Math.random() - 0.5) * 50_000),
                         detectableTgts,
