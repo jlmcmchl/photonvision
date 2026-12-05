@@ -22,6 +22,7 @@
  * SOFTWARE.
  */
 
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -133,4 +134,30 @@ TEST_CASE("PhotonCameraTest Alerts", "[photonlib]") {
 
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
+}
+
+TEST_CASE("PhotonCameraTest GetAllUnreadResults timestamp", "[photonlib]") {
+  // GIVEN a local-only NT instance and a camera with a sim to publish frames
+  auto inst = wpi::nt::NetworkTableInstance::GetDefault();
+  inst.StopClient();
+  inst.StopServer();
+  inst.StartLocal();
+  photon::PhotonCamera camera(inst, "timestampCam");
+  photon::PhotonCameraSim sim(&camera);
+
+  // WHEN a frame with 30 ms of latency is received at t = 10 s
+  constexpr int64_t kLatencyNs = 30'000'000;
+  constexpr uint64_t kReceiveNs = 10'000'000'000;
+  photon::PhotonPipelineResult frame{
+      photon::PhotonPipelineMetadata{1, 0, kLatencyNs, 0},
+      std::vector<photon::PhotonTrackedTarget>{}, std::nullopt};
+  sim.SubmitProcessedFrame(frame, kReceiveNs);
+
+  // THEN its timestamp is the receive time minus the latency, once
+  auto results = camera.GetAllUnreadResults();
+  REQUIRE(results.size() == 1);
+  CHECK(std::abs(results[0].GetLatency().to<double>() - 30.0) < 1e-6);
+  CHECK(std::abs(results[0].GetTimestamp().to<double>() - 9.970) < 1e-6);
+
+  inst.StopLocal();
 }
